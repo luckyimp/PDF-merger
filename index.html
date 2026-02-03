@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF合并工具</title>
+    <script src="pdf-merger-lib/pdf-lib.min.js"></script>
+    <script src="pdf-merger-lib/pdf.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #c8f6d6 0%, #a8e6cf 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #7dd3a8 0%, #5cb888 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+        
+        .main-content {
+            display: flex;
+            min-height: 600px;
+        }
+        
+        .left-panel {
+            flex: 1;
+            padding: 30px;
+            border-right: 2px solid #e0e0e0;
+        }
+        
+        .upload-area {
+            border: 3px dashed #4ade80;
+            border-radius: 15px;
+            padding: 60px 40px;
+            text-align: center;
+            background: #f8f9ff;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            margin-bottom: 30px;
+        }
+        
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #22c55e;
+            background: #f0fdf4;
+            transform: translateY(-2px);
+        }
+
+        .upload-area.dragover {
+            border-color: #22c55e;
+            background: #e8ebff;
+        }
+        
+        .upload-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+        }
+        
+        .upload-text {
+            font-size: 1.3em;
+            color: #666;
+            margin-bottom: 15px;
+        }
+        
+        .upload-hint {
+            color: #999;
+            font-size: 0.9em;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #666;
+        }
+        
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+        
+        .btn-danger {
+            background: #ff4757;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #ff3838;
+        }
+        
+        .pdf-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 20px;
+            min-height: 200px;
+        }
+        
+        .pdf-item {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            overflow: hidden;
+            transition: all 0.3s ease;
+            cursor: grab;
+            position: relative;
+        }
+        
+        .pdf-item:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .pdf-item.dragging {
+            opacity: 0.5;
+            transform: rotate(5deg);
+            cursor: grabbing;
+        }
+        
+        .pdf-item.drag-over {
+            border: 2px dashed #4ade80;
+        }
+        
+        .pdf-thumbnail {
+            width: 100%;
+            height: 220px;
+            background: #f5f5f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .pdf-thumbnail canvas {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        
+        .pdf-thumbnail .loading {
+            color: #999;
+            font-size: 0.9em;
+        }
+        
+        .pdf-thumbnail .error {
+            color: #ff4757;
+            font-size: 0.85em;
+            text-align: center;
+            padding: 10px;
+        }
+        
+        .pdf-info {
+            padding: 12px;
+            border-top: 1px solid #eee;
+        }
+        
+        .pdf-name {
+            font-size: 0.9em;
+            color: #333;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 8px;
+        }
+        
+        .pdf-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .pdf-actions button {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85em;
+            transition: all 0.2s;
+        }
+        
+        .pdf-actions .btn-delete {
+            background: #ff4757;
+            color: white;
+        }
+        
+        .pdf-actions .btn-delete:hover {
+            background: #ff3838;
+        }
+        
+        .pdf-number {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(102, 126, 234, 0.9);
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.9em;
+            z-index: 10;
+        }
+        
+        .right-panel {
+            width: 400px;
+            padding: 30px;
+            background: #f8f9fa;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .right-panel h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+        }
+        
+        .merge-preview {
+            flex: 1;
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            overflow-y: auto;
+            margin-bottom: 20px;
+        }
+        
+        .merge-info {
+            text-align: center;
+            color: #666;
+            padding: 40px 20px;
+        }
+        
+        .merge-info .icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+        
+        .merge-result {
+            display: none;
+        }
+        
+        .merge-result.show {
+            display: block;
+        }
+        
+        .result-item {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            font-size: 0.9em;
+        }
+        
+        .result-item:last-child {
+            border-bottom: none;
+        }
+        
+        .result-number {
+            width: 25px;
+            height: 25px;
+            background: #4ade80;
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8em;
+            margin-right: 12px;
+            flex-shrink: 0;
+        }
+        
+        .result-name {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .result-pages {
+            color: #999;
+            font-size: 0.85em;
+        }
+        
+        .download-section {
+            text-align: center;
+        }
+        
+        .merge-stats {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .merge-stats p {
+            margin: 5px 0;
+            color: #666;
+        }
+        
+        .merge-stats strong {
+            color: #4ade80;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            overflow: hidden;
+            margin: 15px 0;
+            display: none;
+        }
+        
+        .progress-bar.show {
+            display: block;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4ade80, #22c55e);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        
+        .empty-state .icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+        
+        @media (max-width: 968px) {
+            .main-content {
+                flex-direction: column;
+            }
+            
+            .right-panel {
+                width: 100%;
+                border-left: none;
+                border-top: 2px solid #e0e0e0;
+            }
+        }
+        
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .toast.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📄 PDF合并工具</h1>
+            <p>上传、排序、合并您的PDF文件</p>
+        </div>
+        
+        <div class="main-content">
+            <div class="left-panel">
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-icon">📁</div>
+                    <div class="upload-text">拖动PDF文件到此处</div>
+                    <div class="upload-hint">或点击选择文件（支持多选）</div>
+                    <input type="file" class="file-input" id="fileInput" accept=".pdf" multiple>
+                </div>
+                
+                <div class="toolbar">
+                    <button class="btn btn-primary" id="mergeBtn" disabled>
+                        🔗 合并PDF
+                    </button>
+                    <button class="btn btn-secondary" id="clearBtn" disabled>
+                        🗑️ 清空全部
+                    </button>
+                    <button class="btn btn-secondary" id="addMoreBtn">
+                        ➕ 添加更多
+                    </button>
+                </div>
+                
+                <div class="progress-bar" id="progressBar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                
+                <div class="pdf-list" id="pdfList">
+                    <div class="empty-state" id="emptyState">
+                        <div class="icon">📄</div>
+                        <p>暂无PDF文件</p>
+                        <p style="font-size: 0.9em; margin-top: 10px;">请上传PDF文件开始合并</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="right-panel">
+                <h2>🎯 合并结果</h2>
+                
+                <div class="merge-preview" id="mergePreview">
+                    <div class="merge-info" id="mergeInfo">
+                        <div class="icon">📊</div>
+                        <p>合并后的PDF将显示在这里</p>
+                        <p style="font-size: 0.9em; margin-top: 10px;">点击左侧"合并PDF"按钮开始合并</p>
+                    </div>
+                    
+                    <div class="merge-result" id="mergeResult">
+                        <div id="resultList"></div>
+                    </div>
+                </div>
+                
+                <div class="download-section" id="downloadSection" style="display: none;">
+                    <div class="merge-stats" id="mergeStats"></div>
+                    <button class="btn btn-primary" id="downloadBtn" style="width: 100%; padding: 15px; font-size: 1.1em;">
+                        ⬇️ 下载合并后的PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // 设置PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf-merger-lib/pdf.worker.min.js';
+        
+        // 全局变量
+        let pdfFiles = [];
+        let mergedPdfBytes = null;
+        let draggedItem = null;
+        
+        // DOM元素
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const pdfList = document.getElementById('pdfList');
+        const emptyState = document.getElementById('emptyState');
+        const mergeBtn = document.getElementById('mergeBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const addMoreBtn = document.getElementById('addMoreBtn');
+        const mergeInfo = document.getElementById('mergeInfo');
+        const mergeResult = document.getElementById('mergeResult');
+        const resultList = document.getElementById('resultList');
+        const downloadSection = document.getElementById('downloadSection');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const mergeStats = document.getElementById('mergeStats');
+        const progressBar = document.getElementById('progressBar');
+        const progressFill = document.getElementById('progressFill');
+        const toast = document.getElementById('toast');
+        
+        // 显示提示
+        function showToast(message, duration = 3000) {
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, duration);
+        }
+        
+        // 更新UI状态
+        function updateUI() {
+            const hasFiles = pdfFiles.length > 0;
+            mergeBtn.disabled = !hasFiles;
+            clearBtn.disabled = !hasFiles;
+            
+            if (!hasFiles) {
+                emptyState.style.display = 'block';
+                downloadSection.style.display = 'none';
+                mergeInfo.style.display = 'block';
+                mergeResult.classList.remove('show');
+                mergedPdfBytes = null;
+            } else {
+                emptyState.style.display = 'none';
+            }
+        }
+        
+        // 生成PDF缩略图
+        async function generateThumbnail(file, canvas) {
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const page = await pdf.getPage(1);
+                
+                const scale = 0.5;
+                const viewport = page.getViewport({ scale });
+                
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                
+                const context = canvas.getContext('2d');
+                await page.render({
+                    canvasContext: context,
+                    viewport: viewport
+                }).promise;
+                
+                pdf.destroy();
+            } catch (error) {
+                console.error('生成缩略图失败:', error);
+                canvas.parentElement.innerHTML = '<div class="error">无法预览</div>';
+            }
+        }
+        
+        // 创建PDF项
+        function createPdfItem(file, index) {
+            const item = document.createElement('div');
+            item.className = 'pdf-item';
+            item.draggable = true;
+            item.dataset.index = index;
+            
+            item.innerHTML = `
+                <div class="pdf-number">${index + 1}</div>
+                <div class="pdf-thumbnail">
+                    <div class="loading">加载中...</div>
+                    <canvas style="display: none;"></canvas>
+                </div>
+                <div class="pdf-info">
+                    <div class="pdf-name" title="${file.name}">${file.name}</div>
+                    <div class="pdf-actions">
+                        <button class="btn-delete" onclick="deletePdf(${index})">🗑️ 删除</button>
+                    </div>
+                </div>
+            `;
+            
+            // 生成缩略图
+            const canvas = item.querySelector('canvas');
+            const loading = item.querySelector('.loading');
+            generateThumbnail(file, canvas).then(() => {
+                loading.style.display = 'none';
+                canvas.style.display = 'block';
+            });
+            
+            // 拖拽事件
+            item.addEventListener('dragstart', handleDragStart);
+            item.addEventListener('dragend', handleDragEnd);
+            item.addEventListener('dragover', handleDragOver);
+            item.addEventListener('drop', handleDrop);
+            item.addEventListener('dragenter', handleDragEnter);
+            item.addEventListener('dragleave', handleDragLeave);
+            
+            return item;
+        }
+        
+        // 拖拽处理
+        function handleDragStart(e) {
+            draggedItem = this;
+            this.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+        }
+        
+        function handleDragEnd(e) {
+            this.classList.remove('dragging');
+            draggedItem = null;
+            document.querySelectorAll('.pdf-item').forEach(item => {
+                item.classList.remove('drag-over');
+            });
+        }
+        
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+        }
+        
+        function handleDragEnter(e) {
+            e.preventDefault();
+            if (this !== draggedItem) {
+                this.classList.add('drag-over');
+            }
+        }
+        
+        function handleDragLeave(e) {
+            this.classList.remove('drag-over');
+        }
+        
+        function handleDrop(e) {
+            e.preventDefault();
+            this.classList.remove('drag-over');
+            
+            if (draggedItem && this !== draggedItem) {
+                const fromIndex = parseInt(draggedItem.dataset.index);
+                const toIndex = parseInt(this.dataset.index);
+                
+                // 重新排序数组
+                const [moved] = pdfFiles.splice(fromIndex, 1);
+                pdfFiles.splice(toIndex, 0, moved);
+                
+                // 刷新列表
+                renderPdfList();
+                
+                // 重置合并结果
+                resetMergeResult();
+            }
+        }
+        
+        // 渲染PDF列表
+        function renderPdfList() {
+            // 保留empty state
+            pdfList.innerHTML = '';
+            pdfList.appendChild(emptyState);
+            
+            if (pdfFiles.length === 0) {
+                emptyState.style.display = 'block';
+                return;
+            }
+            
+            emptyState.style.display = 'none';
+            
+            pdfFiles.forEach((file, index) => {
+                const item = createPdfItem(file, index);
+                pdfList.appendChild(item);
+            });
+        }
+        
+        // 删除PDF
+        window.deletePdf = function(index) {
+            pdfFiles.splice(index, 1);
+            renderPdfList();
+            updateUI();
+            resetMergeResult();
+            showToast('已删除PDF文件');
+        };
+        
+        // 添加PDF文件
+        function addPdfFiles(files) {
+            const pdfFilesList = Array.from(files).filter(file => file.type === 'application/pdf');
+            
+            if (pdfFilesList.length === 0) {
+                showToast('请选择PDF文件');
+                return;
+            }
+            
+            pdfFiles.push(...pdfFilesList);
+            renderPdfList();
+            updateUI();
+            showToast(`成功添加 ${pdfFilesList.length} 个PDF文件`);
+        }
+        
+        // 处理文件选择
+        fileInput.addEventListener('change', (e) => {
+            addPdfFiles(e.target.files);
+            fileInput.value = '';
+        });
+        
+        // 点击上传区域
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+        
+        // 添加更多按钮
+        addMoreBtn.addEventListener('click', () => {
+            fileInput.click();
+        });
+        
+        // 拖拽上传
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            addPdfFiles(e.dataTransfer.files);
+        });
+        
+        // 清空全部
+        clearBtn.addEventListener('click', () => {
+            if (confirm('确定要清空所有PDF文件吗？')) {
+                pdfFiles = [];
+                renderPdfList();
+                updateUI();
+                showToast('已清空所有文件');
+            }
+        });
+        
+        // 重置合并结果
+        function resetMergeResult() {
+            mergeInfo.style.display = 'block';
+            mergeResult.classList.remove('show');
+            downloadSection.style.display = 'none';
+            mergedPdfBytes = null;
+        }
+        
+        // 合并PDF
+        mergeBtn.addEventListener('click', async () => {
+            if (pdfFiles.length === 0) {
+                showToast('请先添加PDF文件');
+                return;
+            }
+            
+            mergeBtn.disabled = true;
+            mergeBtn.textContent = '⏳ 正在合并...';
+            progressBar.classList.add('show');
+            
+            try {
+                const mergedPdf = await PDFLib.PDFDocument.create();
+                let totalPages = 0;
+                const fileInfos = [];
+                
+                for (let i = 0; i < pdfFiles.length; i++) {
+                    const file = pdfFiles[i];
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdf = await PDFLib.PDFDocument.load(arrayBuffer);
+                    const pages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+                    
+                    pages.forEach(page => mergedPdf.addPage(page));
+                    
+                    totalPages += pages.length;
+                    fileInfos.push({
+                        name: file.name,
+                        pages: pages.length
+                    });
+                    
+                    // 更新进度
+                    const progress = ((i + 1) / pdfFiles.length) * 100;
+                    progressFill.style.width = `${progress}%`;
+                }
+                
+                mergedPdfBytes = await mergedPdf.save();
+                
+                // 显示合并结果
+                mergeInfo.style.display = 'none';
+                mergeResult.classList.add('show');
+                downloadSection.style.display = 'block';
+                
+                // 更新结果列表
+                resultList.innerHTML = fileInfos.map((info, index) => `
+                    <div class="result-item">
+                        <div class="result-number">${index + 1}</div>
+                        <div class="result-name" title="${info.name}">${info.name}</div>
+                        <div class="result-pages">${info.pages}页</div>
+                    </div>
+                `).join('');
+                
+                // 更新统计
+                mergeStats.innerHTML = `
+                    <p><strong>文件数量:</strong> ${pdfFiles.length} 个</p>
+                    <p><strong>总页数:</strong> ${totalPages} 页</p>
+                    <p><strong>文件大小:</strong> ${(mergedPdfBytes.length / 1024 / 1024).toFixed(2)} MB</p>
+                `;
+                
+                showToast('PDF合并成功！');
+                
+            } catch (error) {
+                console.error('合并PDF失败:', error);
+                showToast('合并PDF失败，请重试');
+            } finally {
+                mergeBtn.disabled = false;
+                mergeBtn.textContent = '🔗 合并PDF';
+                progressBar.classList.remove('show');
+                progressFill.style.width = '0%';
+            }
+        });
+        
+        // 下载合并后的PDF
+        downloadBtn.addEventListener('click', () => {
+            if (!mergedPdfBytes) {
+                showToast('请先合并PDF');
+                return;
+            }
+            
+            const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `合并文件_${new Date().getTime()}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showToast('开始下载合并后的PDF');
+        });
+        
+        // 初始化
+        updateUI();
+    </script>
+</body>
+</html>
